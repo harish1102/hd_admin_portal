@@ -1,0 +1,370 @@
+# DB Account Admin Portal — CI/CD
+#
+# Runs on self-hosted RHEL agents on EC2. AWS credentials come from the instance
+# profile, so there is no service connection and no stored key anywhere.
+#
+# Two agent pools, deliberately:
+#   portal-selfhosted-dev   in the dev account
+#   portal-selfhosted-prod  in the prod account
+# A single shared pool would let anyone who can edit this file run code on a
+# host holding production deploy credentials.
+
+trigger:
+  branches:
+    include:
+      - main
+      - feature/*
+  paths:
+    exclude:
+      - "**/*.md"
+      - spike/**
+
+pr:
+  branches:
+    include:
+      - main
+
+variables:
+  - group: portal-common          # non-secret: region, account ids, pool names
+  - name: PYTHON_VERSION
+    value: "3.12"
+  - name: NODE_PATH_EXPORT
+    value: "export PATH=/usr/local/node/bin:$PATH"
+
+stages:
+
+  # ==========================================================================
+  - stage: validate
+    displayName: Validate
+    jobs:
+      - job: checks
+        displayName: Lint, types, tests, catalogue, synth, web
+        pool:
+          name: $(devPoolName)
+          demands:
+            - Agent.OS -equals Linux
+        workspace:
+          clean: all              # self-hosted agents persist state; never reuse it
+        steps:
+          - checkout: self
+            fetchDepth: 1
+            displayName: Checkout
+
+          # A leaked database credential here is a leaked privileged account,
+          # so this runs first and fails the build rather than warning.
+          - script: |
+              set -euo pipefail
+              gitleaks detect --source . --config .gitleaks.toml --redact --exit-code 1
+            displayName: Secret scan
+
+          - script: |
+              set -euo pipefail
+              uv sync --frozen --all-groups
+            displayName: Install Python dependencies
+
+          - script: |
+              set -euo pipefail
+              uv run ruff check .
+              uv run ruff format --check .
+            displayName: Lint and format
+
+          - script: |
+              set -euo pipefail
+              uv run mypy services packages infra db
+            displayName: Type check
+
+          - script: |
+              set -euo pipefail
+              uv run pytest tests/unit \
+                --junitxml=junit-unit.xml \
+                --cov=services --cov=packages --cov-report=xml
+            displayName: Unit tests
+
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFiles: junit-unit.xml
+              testRunTitle: Unit
+
+          - task: PublishCodeCoverageResults@2
+            condition: succeededOrFailed()
+            inputs:
+              summaryFileLocation: coverage.xml
+
+          # THE GATE. The role catalogue is the only control over what the
+          # helpdesk can ever grant, and there is no approval step on prod
+          # grants (portal-plan.md R2). A violation must fail the build.
+          - script: |
+              set -euo pipefail
+              uv run python -m packages.catalogue_data.validate
+            displayName: Validate role catalogue
+
+          - script: |
+              set -euo pipefail
+              $(NODE_PATH_EXPORT)
+              cd infra
+              uv run cdk synth --all -c env=dev --quiet
+            displayName: CDK synth
+
+          - script: |
+              set -euo pipefail
+              $(NODE_PATH_EXPORT)
+              cd web
+              npm ci
+              npm run build
+            displayName: Build frontend
+
+  # ==========================================================================
+  - stage: package
+    displayName: Package
+    dependsOn: validate
+    condition: succeeded()
+    jobs:
+      - job: build_artifacts
+        displayName: Build Lambda packages and web bundle
+        pool:
+          name: $(devPoolName)
+        workspace:
+          clean: all
+        steps:
+          - checkout: self
+            fetchDepth: 1
+
+          # Built on the agent because it is Linux x86_64, which is what Lambda
+          # needs. psycopg[binary] and pymssql are compiled wheels: a Windows
+          # build imports fine locally and fails at runtime on Lambda.
+          - script: |
+              set -euo pipefail
+              bash ops/build/package-lambdas.sh
+            displayName: Package Lambdas
+
+          - script: |
+              set -euo pipefail
+              $(NODE_PATH_EXPORT)
+              cd web && npm ci && npm run build
+            displayName: Build web bundle
+
+          - publish: build
+            artifact: lambda-packages
+          - publish: web/dist
+            artifact: web-bundle
+
+  # ==========================================================================
+  - stage: deploy_dev
+    displayName: Deploy to dev
+    dependsOn: package
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - deployment: dev
+        displayName: Deploy, migrate, test
+        environment: portal-dev
+        pool:
+          name: $(devPoolName)
+        workspace:
+          clean: all
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                  fetchDepth: 1
+
+                - download: current
+                  artifact: lambda-packages
+                - download: current
+                  artifact: web-bundle
+
+                # Proves the credential chain before anything is attempted.
+                # No AWS CLI installed: boto3 is what the Lambdas use anyway.
+                - script: |
+                    set -euo pipefail
+                    uv run --with boto3 python -c "
+                    import boto3
+                    print(boto3.client('sts').get_caller_identity()['Arn'])"
+                  displayName: Confirm instance-profile credentials
+
+                - script: |
+                    set -euo pipefail
+                    cp -r $(Pipeline.Workspace)/lambda-packages/* build/
+                    cp -r $(Pipeline.Workspace)/web-bundle/* web/dist/
+                  displayName: Stage artifacts
+
+                - script: |
+                    set -euo pipefail
+                    $(NODE_PATH_EXPORT)
+                    cd infra
+                    uv run cdk deploy --all -c env=dev --require-approval never \
+                      --outputs-file ../cdk-outputs-dev.json
+                  displayName: CDK deploy
+
+                # Runs from this agent because it is inside the VPC. A
+                # Microsoft-hosted agent cannot reach private Aurora at all.
+                - script: |
+                    set -euo pipefail
+                    uv run python -m db.migrations.run --env dev
+                  displayName: Database migrations
+                  env:
+                    ORACLE_ADMIN_USER: $(oracleAdminUser)
+                    ORACLE_ADMIN_PASSWORD: $(oracleAdminPassword)
+                    MSSQL_ADMIN_USER: $(mssqlAdminUser)
+                    MSSQL_ADMIN_PASSWORD: $(mssqlAdminPassword)
+                    PG_ADMIN_USER: $(pgAdminUser)
+                    PG_ADMIN_PASSWORD: $(pgAdminPassword)
+                    MYSQL_ADMIN_USER: $(mysqlAdminUser)
+                    MYSQL_ADMIN_PASSWORD: $(mysqlAdminPassword)
+                    REDSHIFT_ADMIN_USER: $(redshiftAdminUser)
+                    REDSHIFT_ADMIN_PASSWORD: $(redshiftAdminPassword)
+
+                # ALTER PROCEDURE silently drops a certificate signature, after
+                # which every SQL Server call fails with a permissions error
+                # that looks like a misconfiguration. Re-sign every deploy.
+                - script: |
+                    set -euo pipefail
+                    uv run python -m db.migrations.resign_mssql --env dev
+                  displayName: Re-sign SQL Server modules
+
+                - script: |
+                    set -euo pipefail
+                    aws_region=$(awsRegion)
+                    bucket=$(jq -r '.["DbPortal-Dev-Web"].WebBucketName' cdk-outputs-dev.json)
+                    dist=$(jq -r '.["DbPortal-Dev-Web"].DistributionId' cdk-outputs-dev.json)
+                    uv run --with boto3 python ops/build/upload-web.py "$bucket" "$dist"
+                  displayName: Publish frontend
+
+                - script: |
+                    set -euo pipefail
+                    uv run pytest tests/e2e --env dev --junitxml=junit-e2e.xml
+                  displayName: End-to-end tests
+
+                # The suite that matters: it asserts what the portal REFUSES.
+                # Protected accounts, roles outside the catalogue, weak
+                # passwords, malformed names, replayed idempotency keys.
+                - script: |
+                    set -euo pipefail
+                    uv run pytest tests/negative --env dev --junitxml=junit-negative.xml
+                  displayName: Negative tests (guardrails)
+
+                - task: PublishTestResults@2
+                  condition: succeededOrFailed()
+                  inputs:
+                    testResultsFiles: junit-*.xml
+
+  # ==========================================================================
+  - stage: diff_prod
+    displayName: Diff production
+    dependsOn: deploy_dev
+    condition: succeeded()
+    jobs:
+      - job: diff
+        displayName: Publish cdk diff for review
+        pool:
+          name: $(prodPoolName)
+        workspace:
+          clean: all
+        steps:
+          - checkout: self
+            fetchDepth: 1
+          - download: current
+            artifact: lambda-packages
+          - script: |
+              set -euo pipefail
+              $(NODE_PATH_EXPORT)
+              cp -r $(Pipeline.Workspace)/lambda-packages/* build/
+              cd infra
+              uv run cdk diff --all -c env=prod > ../cdk-diff-prod.txt 2>&1 || true
+              cat ../cdk-diff-prod.txt
+            displayName: CDK diff
+          - publish: cdk-diff-prod.txt
+            artifact: cdk-diff-prod
+
+  # ==========================================================================
+  - stage: deploy_prod
+    displayName: Deploy to production
+    dependsOn: diff_prod
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - deployment: prod
+        displayName: Deploy, migrate, smoke test
+        # The Environment carries the manual approval check. The reviewer is
+        # expected to read the cdk diff artifact before approving — deploying
+        # infrastructure changes to a privileged application without reading
+        # the diff is how security groups quietly widen.
+        environment: portal-prod
+        pool:
+          name: $(prodPoolName)
+        workspace:
+          clean: all
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                  fetchDepth: 1
+                - download: current
+                  artifact: lambda-packages
+                - download: current
+                  artifact: web-bundle
+
+                - script: |
+                    set -euo pipefail
+                    uv run --with boto3 python -c "
+                    import boto3
+                    print(boto3.client('sts').get_caller_identity()['Arn'])"
+                  displayName: Confirm instance-profile credentials
+
+                - script: |
+                    set -euo pipefail
+                    cp -r $(Pipeline.Workspace)/lambda-packages/* build/
+                    cp -r $(Pipeline.Workspace)/web-bundle/* web/dist/
+                  displayName: Stage artifacts
+
+                - script: |
+                    set -euo pipefail
+                    $(NODE_PATH_EXPORT)
+                    cd infra
+                    uv run cdk deploy --all -c env=prod --require-approval never \
+                      --outputs-file ../cdk-outputs-prod.json
+                  displayName: CDK deploy
+
+                # Forward-only. There is no down migration: a half-reverted
+                # privilege boundary is more dangerous than an old one.
+                - script: |
+                    set -euo pipefail
+                    uv run python -m db.migrations.run --env prod
+                  displayName: Database migrations
+                  env:
+                    ORACLE_ADMIN_USER: $(oracleAdminUserProd)
+                    ORACLE_ADMIN_PASSWORD: $(oracleAdminPasswordProd)
+                    MSSQL_ADMIN_USER: $(mssqlAdminUserProd)
+                    MSSQL_ADMIN_PASSWORD: $(mssqlAdminPasswordProd)
+                    PG_ADMIN_USER: $(pgAdminUserProd)
+                    PG_ADMIN_PASSWORD: $(pgAdminPasswordProd)
+                    MYSQL_ADMIN_USER: $(mysqlAdminUserProd)
+                    MYSQL_ADMIN_PASSWORD: $(mysqlAdminPasswordProd)
+                    REDSHIFT_ADMIN_USER: $(redshiftAdminUserProd)
+                    REDSHIFT_ADMIN_PASSWORD: $(redshiftAdminPasswordProd)
+
+                - script: |
+                    set -euo pipefail
+                    uv run python -m db.migrations.resign_mssql --env prod
+                  displayName: Re-sign SQL Server modules
+
+                - script: |
+                    set -euo pipefail
+                    bucket=$(jq -r '.["DbPortal-Prod-Web"].WebBucketName' cdk-outputs-prod.json)
+                    dist=$(jq -r '.["DbPortal-Prod-Web"].DistributionId' cdk-outputs-prod.json)
+                    uv run --with boto3 python ops/build/upload-web.py "$bucket" "$dist"
+                  displayName: Publish frontend
+
+                # Read-only checks against production. The negative suite runs
+                # in dev only: it attempts refusals, and production is not the
+                # place to generate those deliberately.
+                - script: |
+                    set -euo pipefail
+                    uv run pytest tests/smoke --env prod --junitxml=junit-smoke.xml
+                  displayName: Smoke tests
+
+                - task: PublishTestResults@2
+                  condition: succeededOrFailed()
+                  inputs:
+                    testResultsFiles: junit-smoke.xml

@@ -1,0 +1,38 @@
+{
+  "PolicyName": "DbPortalAgentWebPublish",
+  "Description": "Uploads the React bundle and invalidates CloudFront. Separate from the CDK roles so a frontend deploy cannot alter infrastructure.",
+  "AppliedBy": "hand - attach to the agent EC2 instance profile",
+  "PolicyDocument": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "ListWebBucket",
+        "Effect": "Allow",
+        "Action": ["s3:ListBucket", "s3:GetBucketLocation"],
+        "Resource": "arn:aws:s3:::<APP>-<ENV>-web"
+      },
+      {
+        "Sid": "PublishWebAssets",
+        "Effect": "Allow",
+        "Action": [
+          "s3:PutObject",
+          "s3:PutObjectAcl",
+          "s3:GetObject",
+          "s3:DeleteObject"
+        ],
+        "Resource": "arn:aws:s3:::<APP>-<ENV>-web/*"
+      },
+      {
+        "Sid": "InvalidateCache",
+        "Effect": "Allow",
+        "Action": ["cloudfront:CreateInvalidation", "cloudfront:GetInvalidation"],
+        "Resource": "arn:aws:cloudfront::<ACCOUNT_ID>:distribution/<DISTRIBUTION_ID>"
+      }
+    ]
+  },
+  "Notes": [
+    "s3:DeleteObject IS required here: a stale hashed asset must be removable.",
+    "This is the WEB bucket. The audit bucket never grants DeleteObject, to anyone.",
+    "Scoped to one distribution ARN, not cloudfront:* which is account-wide."
+  ]
+}

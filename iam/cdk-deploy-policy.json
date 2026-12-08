@@ -1,0 +1,279 @@
+{
+  "PolicyName": "DbPortalDeployPolicy",
+  "Description": "CloudFormation execution policy for cdk bootstrap. Replaces AdministratorAccess, which is the default and is far too broad for an application this size.",
+  "AppliedBy": "hand - cdk bootstrap --cloudformation-execution-policies <this policy arn>",
+  "PolicyDocument": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "CloudFormationSelf",
+        "Effect": "Allow",
+        "Action": ["cloudformation:*"],
+        "Resource": [
+          "arn:aws:cloudformation:<REGION>:<ACCOUNT_ID>:stack/DbPortal-*/*",
+          "arn:aws:cloudformation:<REGION>:<ACCOUNT_ID>:stack/CDKToolkit/*"
+        ]
+      },
+      {
+        "Sid": "Lambda",
+        "Effect": "Allow",
+        "Action": [
+          "lambda:CreateFunction",
+          "lambda:DeleteFunction",
+          "lambda:UpdateFunctionCode",
+          "lambda:UpdateFunctionConfiguration",
+          "lambda:GetFunction*",
+          "lambda:ListFunctions",
+          "lambda:ListVersionsByFunction",
+          "lambda:PublishLayerVersion",
+          "lambda:DeleteLayerVersion",
+          "lambda:GetLayerVersion",
+          "lambda:AddPermission",
+          "lambda:RemovePermission",
+          "lambda:PutFunctionConcurrency",
+          "lambda:DeleteFunctionConcurrency",
+          "lambda:TagResource",
+          "lambda:UntagResource",
+          "lambda:CreateEventSourceMapping",
+          "lambda:DeleteEventSourceMapping",
+          "lambda:UpdateEventSourceMapping",
+          "lambda:GetEventSourceMapping"
+        ],
+        "Resource": "*"
+      },
+      {
+        "Sid": "IamForRuntimeRolesOnly",
+        "Effect": "Allow",
+        "Action": [
+          "iam:CreateRole",
+          "iam:DeleteRole",
+          "iam:GetRole",
+          "iam:GetRolePolicy",
+          "iam:ListRolePolicies",
+          "iam:ListAttachedRolePolicies",
+          "iam:PutRolePolicy",
+          "iam:DeleteRolePolicy",
+          "iam:AttachRolePolicy",
+          "iam:DetachRolePolicy",
+          "iam:TagRole",
+          "iam:UntagRole",
+          "iam:UpdateAssumeRolePolicy"
+        ],
+        "Resource": "arn:aws:iam::<ACCOUNT_ID>:role/DbPortal-*",
+        "Condition": {
+          "StringEquals": {
+            "iam:PermissionsBoundary": "arn:aws:iam::<ACCOUNT_ID>:policy/db-portal-boundary"
+          }
+        }
+      },
+      {
+        "Sid": "PassOnlyProjectRoles",
+        "Effect": "Allow",
+        "Action": "iam:PassRole",
+        "Resource": "arn:aws:iam::<ACCOUNT_ID>:role/DbPortal-*",
+        "Condition": {
+          "StringEquals": {
+            "iam:PassedToService": [
+              "lambda.amazonaws.com",
+              "states.amazonaws.com",
+              "events.amazonaws.com",
+              "apigateway.amazonaws.com"
+            ]
+          }
+        }
+      },
+      {
+        "Sid": "ApiGateway",
+        "Effect": "Allow",
+        "Action": ["apigateway:*"],
+        "Resource": [
+          "arn:aws:apigateway:<REGION>::/apis",
+          "arn:aws:apigateway:<REGION>::/apis/*",
+          "arn:aws:apigateway:<REGION>::/tags/*"
+        ]
+      },
+      {
+        "Sid": "DynamoDb",
+        "Effect": "Allow",
+        "Action": [
+          "dynamodb:CreateTable",
+          "dynamodb:DeleteTable",
+          "dynamodb:DescribeTable",
+          "dynamodb:UpdateTable",
+          "dynamodb:UpdateTimeToLive",
+          "dynamodb:DescribeTimeToLive",
+          "dynamodb:UpdateContinuousBackups",
+          "dynamodb:DescribeContinuousBackups",
+          "dynamodb:TagResource",
+          "dynamodb:UntagResource",
+          "dynamodb:ListTagsOfResource"
+        ],
+        "Resource": "arn:aws:dynamodb:<REGION>:<ACCOUNT_ID>:table/DbPortal-*"
+      },
+      {
+        "Sid": "Messaging",
+        "Effect": "Allow",
+        "Action": [
+          "sqs:CreateQueue",
+          "sqs:DeleteQueue",
+          "sqs:SetQueueAttributes",
+          "sqs:GetQueueAttributes",
+          "sqs:TagQueue",
+          "sns:CreateTopic",
+          "sns:DeleteTopic",
+          "sns:SetTopicAttributes",
+          "sns:GetTopicAttributes",
+          "sns:Subscribe",
+          "sns:Unsubscribe",
+          "sns:TagResource"
+        ],
+        "Resource": "*"
+      },
+      {
+        "Sid": "StepFunctions",
+        "Effect": "Allow",
+        "Action": [
+          "states:CreateStateMachine",
+          "states:DeleteStateMachine",
+          "states:UpdateStateMachine",
+          "states:DescribeStateMachine",
+          "states:TagResource",
+          "states:UntagResource"
+        ],
+        "Resource": "arn:aws:states:<REGION>:<ACCOUNT_ID>:stateMachine:DbPortal-*"
+      },
+      {
+        "Sid": "Storage",
+        "Effect": "Allow",
+        "Action": [
+          "s3:CreateBucket",
+          "s3:DeleteBucket",
+          "s3:PutBucketPolicy",
+          "s3:GetBucketPolicy",
+          "s3:PutBucketVersioning",
+          "s3:PutBucketPublicAccessBlock",
+          "s3:PutEncryptionConfiguration",
+          "s3:PutLifecycleConfiguration",
+          "s3:PutBucketObjectLockConfiguration",
+          "s3:PutBucketTagging",
+          "s3:PutBucketLogging",
+          "s3:GetBucket*"
+        ],
+        "Resource": [
+          "arn:aws:s3:::<APP>-<ENV>-web",
+          "arn:aws:s3:::<APP>-<ENV>-audit-archive",
+          "arn:aws:s3:::<APP>-<ENV>-*"
+        ]
+      },
+      {
+        "Sid": "EdgeAndWaf",
+        "Effect": "Allow",
+        "Action": [
+          "cloudfront:CreateDistribution",
+          "cloudfront:UpdateDistribution",
+          "cloudfront:DeleteDistribution",
+          "cloudfront:GetDistribution*",
+          "cloudfront:TagResource",
+          "cloudfront:CreateOriginAccessControl",
+          "cloudfront:DeleteOriginAccessControl",
+          "cloudfront:CreateResponseHeadersPolicy",
+          "cloudfront:DeleteResponseHeadersPolicy",
+          "wafv2:CreateWebACL",
+          "wafv2:UpdateWebACL",
+          "wafv2:DeleteWebACL",
+          "wafv2:GetWebACL",
+          "wafv2:TagResource",
+          "wafv2:AssociateWebACL"
+        ],
+        "Resource": "*"
+      },
+      {
+        "Sid": "EventsAndObservability",
+        "Effect": "Allow",
+        "Action": [
+          "events:PutRule",
+          "events:DeleteRule",
+          "events:PutTargets",
+          "events:RemoveTargets",
+          "events:DescribeRule",
+          "events:TagResource",
+          "cloudwatch:PutMetricAlarm",
+          "cloudwatch:DeleteAlarms",
+          "cloudwatch:DescribeAlarms",
+          "cloudwatch:PutDashboard",
+          "cloudwatch:DeleteDashboards",
+          "logs:CreateLogGroup",
+          "logs:DeleteLogGroup",
+          "logs:PutRetentionPolicy",
+          "logs:DescribeLogGroups",
+          "logs:TagResource",
+          "logs:PutResourcePolicy",
+          "logs:CreateLogDelivery",
+          "logs:DeleteLogDelivery"
+        ],
+        "Resource": "*"
+      },
+      {
+        "Sid": "Networking",
+        "Effect": "Allow",
+        "Action": [
+          "ec2:CreateSecurityGroup",
+          "ec2:DeleteSecurityGroup",
+          "ec2:AuthorizeSecurityGroupIngress",
+          "ec2:AuthorizeSecurityGroupEgress",
+          "ec2:RevokeSecurityGroupIngress",
+          "ec2:RevokeSecurityGroupEgress",
+          "ec2:CreateVpcEndpoint",
+          "ec2:DeleteVpcEndpoints",
+          "ec2:ModifyVpcEndpoint",
+          "ec2:Describe*",
+          "ec2:CreateTags"
+        ],
+        "Resource": "*"
+      },
+      {
+        "Sid": "Kms",
+        "Effect": "Allow",
+        "Action": [
+          "kms:CreateKey",
+          "kms:CreateAlias",
+          "kms:DeleteAlias",
+          "kms:PutKeyPolicy",
+          "kms:DescribeKey",
+          "kms:TagResource",
+          "kms:EnableKeyRotation"
+        ],
+        "Resource": "*"
+      },
+      {
+        "Sid": "CdkAssets",
+        "Effect": "Allow",
+        "Action": ["s3:GetObject", "s3:ListBucket", "s3:PutObject"],
+        "Resource": [
+          "arn:aws:s3:::cdk-hnb659fds-assets-<ACCOUNT_ID>-<REGION>",
+          "arn:aws:s3:::cdk-hnb659fds-assets-<ACCOUNT_ID>-<REGION>/*"
+        ]
+      },
+      {
+        "Sid": "NeverDestroyTheAuditTrail",
+        "Effect": "Deny",
+        "Action": [
+          "s3:DeleteObject",
+          "s3:DeleteObjectVersion",
+          "s3:BypassGovernanceRetention",
+          "s3:PutObjectRetention"
+        ],
+        "Resource": [
+          "arn:aws:s3:::<APP>-<ENV>-audit-archive",
+          "arn:aws:s3:::<APP>-<ENV>-audit-archive/*"
+        ]
+      },
+      {
+        "Sid": "NeverTouchOrganizationOrIdentity",
+        "Effect": "Deny",
+        "Action": ["organizations:*", "sso:*", "account:*", "iam:CreateUser", "iam:CreateAccessKey"],
+        "Resource": "*"
+      }
+    ]
+  }
+}

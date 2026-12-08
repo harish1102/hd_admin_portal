@@ -1,0 +1,37 @@
+{
+  "PolicyName": "DbPortalAdapterMssql",
+  "Description": "SQL Server 2022 on EC2. No IAM database authentication exists for SQL Server, so credentials come from Secrets Manager.",
+  "AppliedBy": "CDK - infra/stacks/adapters_stack.py",
+  "PolicyDocument": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "ReadOwnSecretOnly",
+        "Effect": "Allow",
+        "Action": ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"],
+        "Resource": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:<APP>/<ENV>/mssql-??????"
+      },
+      {
+        "Sid": "DecryptThatSecret",
+        "Effect": "Allow",
+        "Action": "kms:Decrypt",
+        "Resource": "arn:aws:kms:<REGION>:<ACCOUNT_ID>:key/<SECRETS_KMS_KEY_ID>",
+        "Condition": {
+          "StringEquals": {
+            "kms:ViaService": "secretsmanager.<REGION>.amazonaws.com"
+          }
+        }
+      },
+      {
+        "Sid": "DenyEveryOtherSecret",
+        "Effect": "Deny",
+        "Action": "secretsmanager:GetSecretValue",
+        "NotResource": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:<APP>/<ENV>/mssql-??????"
+      }
+    ]
+  },
+  "Notes": [
+    "Residual risk recorded in access-model.md: a Windows local administrator on the EC2 host can always escalate into SQL Server. That is detective, not preventive - enable SQL Audit on sysadmin role changes and ship the log off-host.",
+    "The stored procedures are certificate-signed. ALTER PROCEDURE drops the signature silently, so the pipeline re-signs on every deploy."
+  ]
+}

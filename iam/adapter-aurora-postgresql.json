@@ -1,0 +1,33 @@
+{
+  "PolicyName": "DbPortalAdapterAuroraPostgresql",
+  "Description": "Aurora PostgreSQL 16. Uses IAM database authentication, so no password is stored anywhere and the DB session ties back to a named IAM principal in CloudTrail.",
+  "AppliedBy": "CDK - infra/stacks/adapters_stack.py",
+  "PolicyDocument": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "ConnectAsServiceAccountOnly",
+        "Effect": "Allow",
+        "Action": "rds-db:connect",
+        "Resource": "arn:aws:rds-db:<REGION>:<ACCOUNT_ID>:dbuser:<APG_CLUSTER_RESOURCE_ID>/dba_portal_svc"
+      },
+      {
+        "Sid": "DenyConnectingAsAnyoneElse",
+        "Effect": "Deny",
+        "Action": "rds-db:connect",
+        "NotResource": "arn:aws:rds-db:<REGION>:<ACCOUNT_ID>:dbuser:<APG_CLUSTER_RESOURCE_ID>/dba_portal_svc"
+      },
+      {
+        "Sid": "NoSecretsNeeded",
+        "Effect": "Deny",
+        "Action": "secretsmanager:*",
+        "Resource": "*"
+      }
+    ]
+  },
+  "Notes": [
+    "Scoped to ONE dbuser. This cannot be used to connect as the master user or as any other account.",
+    "The cluster resource id is not the cluster name. Read it from the RDS console or describe-db-clusters (DbClusterResourceId).",
+    "Platform limits the adapter reports rather than hides: PostgreSQL has no account-lock primitive (NOLOGIN plus session termination) and no force-change-at-next-login (VALID UNTIL instead)."
+  ]
+}

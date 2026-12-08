@@ -1,0 +1,107 @@
+# ROLE CATALOGUE
+#
+# The complete set of roles the helpdesk can grant. This file is the only
+# control over what they can ever grant, which means three rules:
+#
+#   1. DBAs author it. A branch policy requires a DBA reviewer on this path.
+#   2. It is NOT editable from the portal. The UI renders it read-only.
+#   3. validate.py runs in the pipeline and FAILS THE BUILD on a violation.
+#
+# Production entries must be read-only. That constraint is what makes the
+# decision to skip an approval gate on prod grants defensible (portal-plan.md R2).
+# If a prod write role is ever genuinely needed, reintroduce approvals first.
+
+roles:
+  - name: HR_Reporting_ReadOnly
+    description: Read-only access to HR reporting schemas and views.
+    owner_team: DBA team
+    read_only: true
+    ttl_hours: 720
+    targets:
+      - target_id: apg-dev-01
+        db_role: hr_readonly
+      - target_id: apg-test-01
+        db_role: hr_readonly
+      - target_id: apg-prod-01
+        db_role: hr_readonly
+      - target_id: mssql-dev-01
+        db_role: hr_readonly
+      - target_id: mssql-test-01
+        db_role: hr_readonly
+      - target_id: mssql-prod-01
+        db_role: hr_readonly
+      - target_id: ora-dev-01
+        db_role: HR_RO_ROLE
+      - target_id: ora-test-01
+        db_role: HR_RO_ROLE
+      - target_id: ora-prod-01
+        db_role: HR_RO_ROLE
+
+  - name: Finance_ReadOnly
+    description: Read-only access to the finance ledger schemas.
+    owner_team: DBA team
+    read_only: true
+    ttl_hours: 720
+    targets:
+      - target_id: ora-dev-01
+        db_role: FIN_RO_ROLE
+      - target_id: ora-test-01
+        db_role: FIN_RO_ROLE
+      - target_id: ora-prod-01
+        db_role: FIN_RO_ROLE
+      - target_id: mssql-dev-01
+        db_role: fin_readonly
+      - target_id: mssql-test-01
+        db_role: fin_readonly
+      - target_id: mssql-prod-01
+        db_role: fin_readonly
+      - target_id: apg-dev-01
+        db_role: fin_readonly
+      - target_id: apg-test-01
+        db_role: fin_readonly
+      - target_id: apg-prod-01
+        db_role: fin_readonly
+      - target_id: amysql-dev-01
+        db_role: fin_readonly
+      - target_id: amysql-test-01
+        db_role: fin_readonly
+      - target_id: amysql-prod-01
+        db_role: fin_readonly
+
+  - name: Analytics_ReadOnly
+    description: Read-only access to the analytics warehouse and marts.
+    owner_team: DBA team
+    read_only: true
+    ttl_hours: 168
+    targets:
+      - target_id: rs-dev-01
+        db_role: analytics_ro
+      - target_id: rs-test-01
+        db_role: analytics_ro
+      - target_id: rs-prod-01
+        db_role: analytics_ro
+      - target_id: apg-dev-01
+        db_role: analytics_ro
+      - target_id: apg-test-01
+        db_role: analytics_ro
+      - target_id: apg-prod-01
+        db_role: analytics_ro
+
+  - name: App_Support_ReadOnly
+    description: Read-only access used by application support during incidents.
+    owner_team: DBA team
+    read_only: true
+    ttl_hours: 24
+    targets:
+      - target_id: amysql-dev-01
+        db_role: app_support_ro
+      - target_id: amysql-test-01
+        db_role: app_support_ro
+      - target_id: amysql-prod-01
+        db_role: app_support_ro
+      - target_id: apg-dev-01
+        db_role: app_support_ro
+      - target_id: apg-test-01
+        db_role: app_support_ro
+      - target_id: apg-prod-01
+        db_role: app_support_ro

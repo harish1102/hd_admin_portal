@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+junit.xml
+
+# CDK
+cdk.out/
+*.d.ts
+cdk.context.json
+
+# Node
+node_modules/
+dist/
+.vite/
+
+# Lambda build output
+build/
+
+# Local environment. NEVER commit a real value.
+.env
+.env.local
+*.pem
+!rds-ca-bundle.pem
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Rendered IAM policies contain account and resource ids
+iam/rendered/

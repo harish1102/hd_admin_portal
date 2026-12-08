@@ -1,0 +1,149 @@
+{
+  "Description": "Trust policies (assume-role policy documents) for every role in the project. These answer 'who may become this role', which the permission policies do not.",
+  "Note": "A permission policy without a correctly scoped trust policy is the more dangerous half. A role trusted by the whole account is assumable by anything in it.",
+
+  "DbPortalAgentRole": {
+    "Purpose": "EC2 instance role for the RHEL build agent.",
+    "Document": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "Ec2InstanceOnly",
+          "Effect": "Allow",
+          "Principal": { "Service": "ec2.amazonaws.com" },
+          "Action": "sts:AssumeRole",
+          "Condition": {
+            "StringEquals": { "aws:SourceAccount": "<ACCOUNT_ID>" },
+            "ArnLike": {
+              "aws:SourceArn": "arn:aws:ec2:<REGION>:<ACCOUNT_ID>:instance/*"
+            }
+          }
+        }
+      ]
+    }
+  },
+
+  "CdkDeployRoleTrust": {
+    "Purpose": "Created by cdk bootstrap --trust. Shown here so you can verify what bootstrap produced.",
+    "Document": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "OnlyTheAgentRoleMayDeploy",
+          "Effect": "Allow",
+          "Principal": {
+            "AWS": "arn:aws:iam::<ACCOUNT_ID>:role/DbPortalAgentRole"
+          },
+          "Action": "sts:AssumeRole"
+        }
+      ]
+    },
+    "VerifyAfterBootstrap": "aws iam get-role --role-name cdk-hnb659fds-deploy-role-<ACCOUNT_ID>-<REGION> --query Role.AssumeRolePolicyDocument"
+  },
+
+  "LambdaRoleTrust": {
+    "Purpose": "All 12 Lambda roles: 5 adapters + api_handler, queue_starter, status_service, catalogue_service, audit_writer, audit_exporter, ttl_expiry.",
+    "Document": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "LambdaServiceOnly",
+          "Effect": "Allow",
+          "Principal": { "Service": "lambda.amazonaws.com" },
+          "Action": "sts:AssumeRole",
+          "Condition": {
+            "StringEquals": { "aws:SourceAccount": "<ACCOUNT_ID>" }
+          }
+        }
+      ]
+    }
+  },
+
+  "StateMachineRoleTrust": {
+    "Purpose": "Step Functions request processor.",
+    "Document": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "StatesServiceOnly",
+          "Effect": "Allow",
+          "Principal": { "Service": "states.amazonaws.com" },
+          "Action": "sts:AssumeRole",
+          "Condition": {
+            "StringEquals": { "aws:SourceAccount": "<ACCOUNT_ID>" },
+            "ArnLike": {
+              "aws:SourceArn": "arn:aws:states:<REGION>:<ACCOUNT_ID>:stateMachine:DbPortal-<ENV>-*"
+            }
+          }
+        }
+      ]
+    }
+  },
+
+  "SecretRotationRoleTrust": {
+    "Purpose": "Rotates the Oracle and SQL Server secrets.",
+    "Document": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "LambdaServiceOnly",
+          "Effect": "Allow",
+          "Principal": { "Service": "lambda.amazonaws.com" },
+          "Action": "sts:AssumeRole",
+          "Condition": {
+            "StringEquals": { "aws:SourceAccount": "<ACCOUNT_ID>" }
+          }
+        }
+      ]
+    }
+  },
+
+  "BreakGlassRoleTrust": {
+    "Purpose": "DBA emergency access. Human, MFA, time-bounded.",
+    "Document": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "IdentityCentreOrNamedBreakGlassUserWithMfa",
+          "Effect": "Allow",
+          "Principal": {
+            "AWS": "arn:aws:iam::<ACCOUNT_ID>:root"
+          },
+          "Action": "sts:AssumeRole",
+          "Condition": {
+            "Bool": { "aws:MultiFactorAuthPresent": "true" },
+            "NumericLessThan": { "aws:MultiFactorAuthAge": "3600" },
+            "ArnLike": {
+              "aws:PrincipalArn": [
+                "arn:aws:iam::<ACCOUNT_ID>:user/breakglass-*",
+                "arn:aws:iam::<ACCOUNT_ID>:role/AWSReservedSSO_PS-PortalBreakGlass_*"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "Notes": [
+      "Principal is the account root ARN, which means 'any principal in this account' - the Condition block is what actually restricts it. Both halves are required: without the ArnLike condition, every principal in the account could assume this role.",
+      "MultiFactorAuthAge 3600 forces a fresh MFA challenge within the last hour, so a long-lived session cannot be used to escalate."
+    ]
+  },
+
+  "DesktopProfileTrust": {
+    "Purpose": "Optional read-only desktop access via Identity Center. Shown for completeness; Identity Center generates this.",
+    "Document": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "IdentityCentreOnly",
+          "Effect": "Allow",
+          "Principal": { "Federated": "<IDENTITY_CENTER_SAML_PROVIDER_ARN>" },
+          "Action": "sts:AssumeRoleWithSAML",
+          "Condition": {
+            "StringEquals": { "SAML:aud": "https://signin.aws.amazon.com/saml" }
+          }
+        }
+      ]
+    }
+  }
+}

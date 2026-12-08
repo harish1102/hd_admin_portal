@@ -1,0 +1,71 @@
+{
+  "PolicyName": "DbPortalLambdaVpcBaseline",
+  "Description": "Shared by all five adapters. The ENI and X-Ray actions require Resource \"*\" because AWS provides no ARN to scope them to - that is a service limitation, not a shortcut.",
+  "AppliedBy": "CDK - via managed policy AWSLambdaVPCAccessExecutionRole plus this",
+  "PolicyDocument": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "VpcNetworkInterfaces",
+        "Effect": "Allow",
+        "Action": [
+          "ec2:CreateNetworkInterface",
+          "ec2:DescribeNetworkInterfaces",
+          "ec2:DeleteNetworkInterface",
+          "ec2:AssignPrivateIpAddresses",
+          "ec2:UnassignPrivateIpAddresses"
+        ],
+        "Resource": "*"
+      },
+      {
+        "Sid": "OwnLogGroupOnly",
+        "Effect": "Allow",
+        "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
+        "Resource": "arn:aws:logs:<REGION>:<ACCOUNT_ID>:log-group:/aws/lambda/<APP>-<ENV>-adapter-*:*"
+      },
+      {
+        "Sid": "Tracing",
+        "Effect": "Allow",
+        "Action": ["xray:PutTraceSegments", "xray:PutTelemetryRecords"],
+        "Resource": "*"
+      },
+      {
+        "Sid": "NeverIam",
+        "Effect": "Deny",
+        "Action": ["iam:*", "sts:AssumeRole"],
+        "Resource": "*"
+      },
+      {
+        "Sid": "NeverRewriteCode",
+        "Effect": "Deny",
+        "Action": ["lambda:UpdateFunctionCode", "lambda:UpdateFunctionConfiguration"],
+        "Resource": "*"
+      },
+      {
+        "Sid": "NeverControlDatabases",
+        "Effect": "Deny",
+        "Action": [
+          "rds:*",
+          "redshift:*",
+          "redshift-serverless:CreateNamespace",
+          "redshift-serverless:DeleteNamespace",
+          "redshift-serverless:UpdateWorkgroup"
+        ],
+        "Resource": "*"
+      },
+      {
+        "Sid": "NeverWriteCredentials",
+        "Effect": "Deny",
+        "Action": [
+          "secretsmanager:PutSecretValue",
+          "secretsmanager:UpdateSecret",
+          "secretsmanager:DeleteSecret"
+        ],
+        "Resource": "*"
+      }
+    ]
+  },
+  "Notes": [
+    "rds:* is denied outright. rds-db:connect is a DIFFERENT service prefix and is granted per adapter, so this deny does not block legitimate connections while it does block rds:DeleteDBCluster."
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "PolicyName": "DbPortalAdapterRedshift",
+  "Description": "Redshift Serverless. Credentials come from GetCredentials, so nothing is stored.",
+  "AppliedBy": "CDK - infra/stacks/adapters_stack.py",
+  "PolicyDocument": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "GetShortLivedCredentialsForOneWorkgroup",
+        "Effect": "Allow",
+        "Action": "redshift-serverless:GetCredentials",
+        "Resource": "arn:aws:redshift-serverless:<REGION>:<ACCOUNT_ID>:workgroup/<WORKGROUP_ID>"
+      },
+      {
+        "Sid": "DenyAnyOtherWorkgroup",
+        "Effect": "Deny",
+        "Action": "redshift-serverless:GetCredentials",
+        "NotResource": "arn:aws:redshift-serverless:<REGION>:<ACCOUNT_ID>:workgroup/<WORKGROUP_ID>"
+      },
+      {
+        "Sid": "DenyWarehouseControl",
+        "Effect": "Deny",
+        "Action": [
+          "redshift-serverless:CreateNamespace",
+          "redshift-serverless:DeleteNamespace",
+          "redshift-serverless:UpdateNamespace",
+          "redshift-serverless:CreateWorkgroup",
+          "redshift-serverless:DeleteWorkgroup",
+          "redshift-serverless:UpdateWorkgroup",
+          "redshift-serverless:CreateSnapshot",
+          "redshift-serverless:RestoreFromSnapshot",
+          "redshift-data:*"
+        ],
+        "Resource": "*"
+      },
+      {
+        "Sid": "NoSecretsNeeded",
+        "Effect": "Deny",
+        "Action": "secretsmanager:*",
+        "Resource": "*"
+      }
+    ]
+  },
+  "Notes": [
+    "This is the weakest of the five adapters, by platform constraint rather than by choice.",
+    "No account lock exists on Redshift: lock is CONNECTION LIMIT 0, which blocks new connections but neither terminates existing ones nor prevents authentication.",
+    "No password expiry exists either, so a temporary password stays valid indefinitely. The real fix is to stop issuing Redshift passwords to people and rely on federation.",
+    "SEPARATE CONCERN, same stack: the IAM roles attached to the Redshift NAMESPACE for COPY and UNLOAD are an escalation path out of the warehouse into S3. Those trust policies and S3 scopes need review by someone outside the DBA team."
+  ]
+}

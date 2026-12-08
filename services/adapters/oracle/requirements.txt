@@ -1,0 +1,7 @@
+# Shared by every adapter.
+pydantic==2.9.2
+boto3>=1.35.0        # provided by the Lambda runtime, pinned for local tests
+
+# Thin mode: no Oracle Instant Client needed in the package.
+oracledb==2.4.1
+

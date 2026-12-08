@@ -1,0 +1,78 @@
+{
+  "PolicyName": "DbPortalAgentInstanceProfile",
+  "Description": "RHEL build agent. Assumes the CDK roles; deploys nothing itself.",
+  "AppliedBy": "hand - attach to the agent EC2 instance profile",
+  "PolicyDocument": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "AssumeCdkRolesOnly",
+        "Effect": "Allow",
+        "Action": "sts:AssumeRole",
+        "Resource": [
+          "arn:aws:iam::<ACCOUNT_ID>:role/cdk-hnb659fds-deploy-role-<ACCOUNT_ID>-<REGION>",
+          "arn:aws:iam::<ACCOUNT_ID>:role/cdk-hnb659fds-file-publishing-role-<ACCOUNT_ID>-<REGION>",
+          "arn:aws:iam::<ACCOUNT_ID>:role/cdk-hnb659fds-lookup-role-<ACCOUNT_ID>-<REGION>"
+        ]
+      },
+      {
+        "Sid": "ProveCredentialChain",
+        "Effect": "Allow",
+        "Action": "sts:GetCallerIdentity",
+        "Resource": "*"
+      },
+      {
+        "Sid": "ReadStackOutputs",
+        "Effect": "Allow",
+        "Action": ["cloudformation:DescribeStacks"],
+        "Resource": "arn:aws:cloudformation:<REGION>:<ACCOUNT_ID>:stack/DbPortal-*/*"
+      },
+      {
+        "Sid": "MigrationCredentials",
+        "Effect": "Allow",
+        "Action": "secretsmanager:GetSecretValue",
+        "Resource": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:<APP>/<ENV>/migration/*"
+      },
+      {
+        "Sid": "DecryptMigrationCredentials",
+        "Effect": "Allow",
+        "Action": "kms:Decrypt",
+        "Resource": "arn:aws:kms:<REGION>:<ACCOUNT_ID>:key/<SECRETS_KMS_KEY_ID>",
+        "Condition": {
+          "StringEquals": {
+            "kms:ViaService": "secretsmanager.<REGION>.amazonaws.com"
+          }
+        }
+      },
+      {
+        "Sid": "DenyPrivilegeEscalation",
+        "Effect": "Deny",
+        "Action": [
+          "iam:CreateUser",
+          "iam:CreateAccessKey",
+          "iam:AttachUserPolicy",
+          "iam:PutUserPolicy",
+          "iam:UpdateAssumeRolePolicy",
+          "iam:DeleteRolePermissionsBoundary"
+        ],
+        "Resource": "*"
+      },
+      {
+        "Sid": "DenyAuditTampering",
+        "Effect": "Deny",
+        "Action": [
+          "s3:DeleteObject",
+          "s3:DeleteObjectVersion",
+          "s3:PutObjectRetention",
+          "s3:PutObjectLegalHold",
+          "s3:BypassGovernanceRetention",
+          "s3:PutBucketObjectLockConfiguration"
+        ],
+        "Resource": [
+          "arn:aws:s3:::<APP>-<ENV>-audit-archive",
+          "arn:aws:s3:::<APP>-<ENV>-audit-archive/*"
+        ]
+      }
+    ]
+  }
+}

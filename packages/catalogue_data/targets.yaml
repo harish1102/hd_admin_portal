@@ -1,0 +1,146 @@
+# TARGET INVENTORY
+#
+# 5 platforms x 3 environments = 15 targets.
+#
+# Endpoints are NOT here. They are resolved at deploy time from SSM Parameter
+# Store, so this file carries no infrastructure detail and can be reviewed by
+# anyone. Secret ARNs likewise.
+#
+# Azure SQL Managed Instance is listed deliberately with managed: false. The
+# UI shows it as a known, unmanaged target so that searching for an account on
+# it returns an explanation rather than an empty result.
+
+targets:
+  # ---------------------------------------------------------------- Oracle
+  - target_id: ora-dev-01
+    platform: oracle
+    environment: dev
+    engine_label: Oracle 19c on EC2 Linux
+    owner_team: DBA team
+    managed: true
+  - target_id: ora-test-01
+    platform: oracle
+    environment: test
+    engine_label: Oracle 19c on EC2 Linux
+    owner_team: DBA team
+    managed: true
+  - target_id: ora-prod-01
+    platform: oracle
+    environment: prod
+    engine_label: Oracle 19c on EC2 Linux
+    owner_team: DBA team
+    managed: true
+
+  # ------------------------------------------------------------ SQL Server
+  - target_id: mssql-dev-01
+    platform: mssql
+    environment: dev
+    engine_label: SQL Server 2022 on EC2 Windows
+    owner_team: DBA team
+    managed: true
+  - target_id: mssql-test-01
+    platform: mssql
+    environment: test
+    engine_label: SQL Server 2022 on EC2 Windows
+    owner_team: DBA team
+    managed: true
+  - target_id: mssql-prod-01
+    platform: mssql
+    environment: prod
+    engine_label: SQL Server 2022 on EC2 Windows
+    owner_team: DBA team
+    managed: true
+
+  # ------------------------------------------------------ Aurora PostgreSQL
+  - target_id: apg-dev-01
+    platform: aurora-postgresql
+    environment: dev
+    engine_label: Aurora PostgreSQL 16
+    owner_team: DBA team
+    managed: true
+    # Surfaced in the UI so the helpdesk member is told the truth about what a
+    # password reset can achieve here.
+    capabilities:
+      force_change_at_next_login: false
+      temp_password_expiry: true
+  - target_id: apg-test-01
+    platform: aurora-postgresql
+    environment: test
+    engine_label: Aurora PostgreSQL 16
+    owner_team: DBA team
+    managed: true
+    capabilities:
+      force_change_at_next_login: false
+      temp_password_expiry: true
+  - target_id: apg-prod-01
+    platform: aurora-postgresql
+    environment: prod
+    engine_label: Aurora PostgreSQL 16
+    owner_team: DBA team
+    managed: true
+    capabilities:
+      force_change_at_next_login: false
+      temp_password_expiry: true
+
+  # ----------------------------------------------------------- Aurora MySQL
+  - target_id: amysql-dev-01
+    platform: aurora-mysql
+    environment: dev
+    engine_label: Aurora MySQL 8.0
+    owner_team: DBA team
+    managed: true
+  - target_id: amysql-test-01
+    platform: aurora-mysql
+    environment: test
+    engine_label: Aurora MySQL 8.0
+    owner_team: DBA team
+    managed: true
+  - target_id: amysql-prod-01
+    platform: aurora-mysql
+    environment: prod
+    engine_label: Aurora MySQL 8.0
+    owner_team: DBA team
+    managed: true
+
+  # --------------------------------------------------------------- Redshift
+  - target_id: rs-dev-01
+    platform: redshift
+    environment: dev
+    engine_label: Redshift Serverless
+    owner_team: DBA team
+    managed: true
+    capabilities:
+      force_change_at_next_login: false
+      temp_password_expiry: false
+      native_account_lock: false
+  - target_id: rs-test-01
+    platform: redshift
+    environment: test
+    engine_label: Redshift Serverless
+    owner_team: DBA team
+    managed: true
+    capabilities:
+      force_change_at_next_login: false
+      temp_password_expiry: false
+      native_account_lock: false
+  - target_id: rs-prod-01
+    platform: redshift
+    environment: prod
+    engine_label: Redshift Serverless
+    owner_team: DBA team
+    managed: true
+    capabilities:
+      force_change_at_next_login: false
+      temp_password_expiry: false
+      native_account_lock: false
+
+  # ------------------------------------------------ out of scope, shown only
+  - target_id: azsqlmi-prod-01
+    platform: azure-sql-mi
+    environment: prod
+    engine_label: Azure SQL Managed Instance
+    owner_team: DBA team
+    managed: false
+    unmanaged_reason: >
+      Not managed by this portal. Raise a request with the DBA team, who handle
+      it with native tooling under Entra PIM.

@@ -1,0 +1,244 @@
+{
+  "Description": "The seven non-adapter Lambda roles. One file because they are small and read better side by side.",
+  "AppliedBy": "CDK - infra/stacks/api_stack.py, data_stack.py, orchestration_stack.py",
+
+  "DbPortalApiHandler": {
+    "Notes": "Not in a VPC and holds NO database permission of any kind. It never touches a database; everything that does runs in an adapter.",
+    "PolicyDocument": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "RequestsTable",
+          "Effect": "Allow",
+          "Action": ["dynamodb:PutItem", "dynamodb:Query"],
+          "Resource": [
+            "arn:aws:dynamodb:<REGION>:<ACCOUNT_ID>:table/DbPortal-<ENV>-Requests",
+            "arn:aws:dynamodb:<REGION>:<ACCOUNT_ID>:table/DbPortal-<ENV>-Requests/index/idempotency-index"
+          ]
+        },
+        {
+          "Sid": "RateLimitCounter",
+          "Effect": "Allow",
+          "Action": "dynamodb:UpdateItem",
+          "Resource": "arn:aws:dynamodb:<REGION>:<ACCOUNT_ID>:table/DbPortal-<ENV>-RateLimit"
+        },
+        {
+          "Sid": "EnqueueRequest",
+          "Effect": "Allow",
+          "Action": "sqs:SendMessage",
+          "Resource": "arn:aws:sqs:<REGION>:<ACCOUNT_ID>:DbPortal-<ENV>-Requests"
+        },
+        {
+          "Sid": "EncryptQueuePayload",
+          "Effect": "Allow",
+          "Action": ["kms:GenerateDataKey", "kms:Decrypt"],
+          "Resource": "arn:aws:kms:<REGION>:<ACCOUNT_ID>:key/<QUEUE_KMS_KEY_ID>",
+          "Condition": {
+            "StringEquals": { "kms:ViaService": "sqs.<REGION>.amazonaws.com" }
+          }
+        },
+        {
+          "Sid": "OwnLogs",
+          "Effect": "Allow",
+          "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
+          "Resource": "arn:aws:logs:<REGION>:<ACCOUNT_ID>:log-group:/aws/lambda/DbPortal-<ENV>-ApiHandler:*"
+        },
+        {
+          "Sid": "NeverReachADatabase",
+          "Effect": "Deny",
+          "Action": [
+            "rds-db:connect",
+            "redshift-serverless:GetCredentials",
+            "secretsmanager:GetSecretValue"
+          ],
+          "Resource": "*"
+        }
+      ]
+    }
+  },
+
+  "DbPortalQueueStarter": {
+    "PolicyDocument": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "ConsumeQueue",
+          "Effect": "Allow",
+          "Action": [
+            "sqs:ReceiveMessage",
+            "sqs:DeleteMessage",
+            "sqs:GetQueueAttributes"
+          ],
+          "Resource": "arn:aws:sqs:<REGION>:<ACCOUNT_ID>:DbPortal-<ENV>-Requests"
+        },
+        {
+          "Sid": "DecryptQueuePayload",
+          "Effect": "Allow",
+          "Action": "kms:Decrypt",
+          "Resource": "arn:aws:kms:<REGION>:<ACCOUNT_ID>:key/<QUEUE_KMS_KEY_ID>",
+          "Condition": {
+            "StringEquals": { "kms:ViaService": "sqs.<REGION>.amazonaws.com" }
+          }
+        },
+        {
+          "Sid": "StartTheOneStateMachine",
+          "Effect": "Allow",
+          "Action": "states:StartExecution",
+          "Resource": "arn:aws:states:<REGION>:<ACCOUNT_ID>:stateMachine:DbPortal-<ENV>-RequestProcessor"
+        }
+      ]
+    }
+  },
+
+  "DbPortalStatusService": {
+    "Notes": "Read-only. No PutItem, no UpdateItem.",
+    "PolicyDocument": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "ReadRequests",
+          "Effect": "Allow",
+          "Action": "dynamodb:GetItem",
+          "Resource": "arn:aws:dynamodb:<REGION>:<ACCOUNT_ID>:table/DbPortal-<ENV>-Requests"
+        },
+        {
+          "Sid": "ReadAudit",
+          "Effect": "Allow",
+          "Action": "dynamodb:Query",
+          "Resource": [
+            "arn:aws:dynamodb:<REGION>:<ACCOUNT_ID>:table/DbPortal-<ENV>-Audit",
+            "arn:aws:dynamodb:<REGION>:<ACCOUNT_ID>:table/DbPortal-<ENV>-Audit/index/account-index"
+          ]
+        },
+        {
+          "Sid": "NeverWrite",
+          "Effect": "Deny",
+          "Action": [
+            "dynamodb:PutItem",
+            "dynamodb:UpdateItem",
+            "dynamodb:DeleteItem",
+            "dynamodb:BatchWriteItem"
+          ],
+          "Resource": "*"
+        }
+      ]
+    }
+  },
+
+  "DbPortalCatalogueService": {
+    "Notes": "Logs only. The catalogue is bundled into the deployment package, so the version in force is always the one the pipeline validated - there is nothing to fetch and nothing to grant.",
+    "PolicyDocument": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "OwnLogs",
+          "Effect": "Allow",
+          "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
+          "Resource": "arn:aws:logs:<REGION>:<ACCOUNT_ID>:log-group:/aws/lambda/DbPortal-<ENV>-CatalogueService:*"
+        }
+      ]
+    }
+  },
+
+  "DbPortalAuditWriter": {
+    "Notes": "PutItem and NOTHING else. The component most likely to be compromised must not be able to amend what it has written. The explicit Deny makes that hold even if another policy is attached later.",
+    "PolicyDocument": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "AppendOnly",
+          "Effect": "Allow",
+          "Action": "dynamodb:PutItem",
+          "Resource": "arn:aws:dynamodb:<REGION>:<ACCOUNT_ID>:table/DbPortal-<ENV>-Audit"
+        },
+        {
+          "Sid": "NeverAmendHistory",
+          "Effect": "Deny",
+          "Action": [
+            "dynamodb:UpdateItem",
+            "dynamodb:DeleteItem",
+            "dynamodb:BatchWriteItem",
+            "dynamodb:DeleteTable",
+            "dynamodb:UpdateTable",
+            "dynamodb:UpdateTimeToLive"
+          ],
+          "Resource": "*"
+        }
+      ]
+    }
+  },
+
+  "DbPortalAuditExporter": {
+    "Notes": "PutObject only. Combined with Object Lock in compliance mode, an audit object cannot be removed or its retention shortened by anyone - including the account root - until retention expires.",
+    "PolicyDocument": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "ReadAuditStream",
+          "Effect": "Allow",
+          "Action": [
+            "dynamodb:GetRecords",
+            "dynamodb:GetShardIterator",
+            "dynamodb:DescribeStream",
+            "dynamodb:ListStreams"
+          ],
+          "Resource": "arn:aws:dynamodb:<REGION>:<ACCOUNT_ID>:table/DbPortal-<ENV>-Audit/stream/*"
+        },
+        {
+          "Sid": "WriteToArchive",
+          "Effect": "Allow",
+          "Action": "s3:PutObject",
+          "Resource": "arn:aws:s3:::<APP>-<ENV>-audit-archive/audit/*"
+        },
+        {
+          "Sid": "NeverUnwriteTheArchive",
+          "Effect": "Deny",
+          "Action": [
+            "s3:DeleteObject",
+            "s3:DeleteObjectVersion",
+            "s3:PutObjectRetention",
+            "s3:PutObjectLegalHold",
+            "s3:BypassGovernanceRetention",
+            "s3:PutBucketObjectLockConfiguration",
+            "s3:PutBucketVersioning"
+          ],
+          "Resource": [
+            "arn:aws:s3:::<APP>-<ENV>-audit-archive",
+            "arn:aws:s3:::<APP>-<ENV>-audit-archive/*"
+          ]
+        }
+      ]
+    }
+  },
+
+  "DbPortalTtlExpiry": {
+    "Notes": "With no approval gate on production grants, auto-expiry is a PRIMARY control. Alarm on this function's failure accordingly.",
+    "PolicyDocument": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "FindExpiredGrants",
+          "Effect": "Allow",
+          "Action": ["dynamodb:Query", "dynamodb:UpdateItem"],
+          "Resource": [
+            "arn:aws:dynamodb:<REGION>:<ACCOUNT_ID>:table/DbPortal-<ENV>-Grants",
+            "arn:aws:dynamodb:<REGION>:<ACCOUNT_ID>:table/DbPortal-<ENV>-Grants/index/status-expiry-index"
+          ]
+        },
+        {
+          "Sid": "InvokeAdaptersAndAudit",
+          "Effect": "Allow",
+          "Action": "lambda:InvokeFunction",
+          "Resource": [
+            "arn:aws:lambda:<REGION>:<ACCOUNT_ID>:function:<APP>-<ENV>-adapter-oracle",
+            "arn:aws:lambda:<REGION>:<ACCOUNT_ID>:function:<APP>-<ENV>-adapter-mssql",
+            "arn:aws:lambda:<REGION>:<ACCOUNT_ID>:function:<APP>-<ENV>-adapter-aurora-postgresql",
+            "arn:aws:lambda:<REGION>:<ACCOUNT_ID>:function:<APP>-<ENV>-adapter-aurora-mysql",
+            "arn:aws:lambda:<REGION>:<ACCOUNT_ID>:function:<APP>-<ENV>-adapter-redshift",
+            "arn:aws:lambda:<REGION>:<ACCOUNT_ID>:function:DbPortal-<ENV>-AuditWriter"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "PolicyName": "PS-PortalDev",
+  "Description": "OPTIONAL. Only needed if you later want AWS investigation or database tunnelling from the desktop. Not required today: the AWS CLI is not installed, and the frontend runs against the deployed dev API.",
+  "AppliedBy": "Identity Center permission set",
+  "ManagedPolicies": ["arn:aws:iam::aws:policy/ReadOnlyAccess"],
+  "PolicyDocument": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "TunnelToPrivateDatabases",
+        "Effect": "Allow",
+        "Action": ["ssm:StartSession", "ssm:TerminateSession", "ssm:DescribeSessions"],
+        "Resource": [
+          "arn:aws:ec2:<REGION>:<ACCOUNT_ID>:instance/<TUNNEL_INSTANCE_ID>",
+          "arn:aws:ssm:<REGION>::document/AWS-StartPortForwardingSessionToRemoteHost"
+        ]
+      },
+      {
+        "Sid": "TailLogsWhileDebugging",
+        "Effect": "Allow",
+        "Action": [
+          "logs:StartLiveTail",
+          "logs:StopLiveTail",
+          "logs:StartQuery",
+          "logs:GetQueryResults"
+        ],
+        "Resource": "arn:aws:logs:<REGION>:<ACCOUNT_ID>:log-group:/aws/lambda/DbPortal-dev-*:*"
+      },
+      {
+        "Sid": "NeverExecuteRemotely",
+        "Effect": "Deny",
+        "Action": [
+          "ssm:SendCommand",
+          "ssm:StartAutomationExecution",
+          "ssm:CreateDocument",
+          "ssm:UpdateDocument"
+        ],
+        "Resource": "*"
+      },
+      {
+        "Sid": "NeverDeployFromADesktop",
+        "Effect": "Deny",
+        "Action": [
+          "cloudformation:CreateStack",
+          "cloudformation:UpdateStack",
+          "cloudformation:DeleteStack",
+          "cloudformation:CreateChangeSet",
+          "cloudformation:ExecuteChangeSet",
+          "sts:AssumeRole"
+        ],
+        "Resource": "*"
+      },
+      {
+        "Sid": "NeverReadCredentials",
+        "Effect": "Deny",
+        "Action": ["secretsmanager:GetSecretValue", "kms:Decrypt"],
+        "Resource": "*"
+      }
+    ]
+  },
+  "Notes": [
+    "ReadOnlyAccess includes secretsmanager:GetSecretValue in some forms, so the explicit Deny above matters - without it a desktop profile could read database credentials.",
+    "ssm:SendCommand is denied because it turns a port-forward tunnel into remote command execution on the host.",
+    "sts:AssumeRole is denied so this profile cannot reach the CDK deploy roles even though cdk bootstrap --trust already excludes it. Two independent controls."
+  ]
+}

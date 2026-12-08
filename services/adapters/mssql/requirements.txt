@@ -1,0 +1,7 @@
+# Shared by every adapter.
+pydantic==2.9.2
+boto3>=1.35.0        # provided by the Lambda runtime, pinned for local tests
+
+# Bundles FreeTDS in the manylinux wheel; build on the Linux agent.
+pymssql==2.3.1
+

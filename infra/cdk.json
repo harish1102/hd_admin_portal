@@ -1,0 +1,126 @@
+{
+  "app": "uv run python app.py",
+  "watch": { "exclude": ["**/.venv/**", "**/cdk.out/**"] },
+  "context": {
+    "@aws-cdk/aws-lambda:recognizeLayerVersion": true,
+    "@aws-cdk/core:checkSecretUsage": true,
+    "@aws-cdk/aws-iam:minimizePolicies": true,
+    "@aws-cdk/core:enableStackNameDuplicates": false,
+    "@aws-cdk/aws-s3:serverAccessLogsUseBucketPolicy": true,
+    "@aws-cdk/aws-apigateway:disableCloudWatchRole": true,
+
+    "dev": {
+      "account": "111111111111",
+      "region": "us-east-1",
+      "vpc_id": "vpc-REPLACE",
+      "private_subnet_ids": ["subnet-REPLACE-a", "subnet-REPLACE-b"],
+      "availability_zones": ["us-east-1a", "us-east-1b"],
+
+      "entra_tenant_id": "REPLACE-TENANT-GUID",
+      "entra_audience": "api://db-portal-dev",
+      "entra_issuer": "https://login.microsoftonline.com/REPLACE-TENANT-GUID/v2.0",
+
+      "allow_localhost_cors": true,
+      "audit_object_lock_years": 1,
+      "log_retention_days": 30,
+      "alarm_email": "dba-team@example.com",
+
+      "targets": {
+        "oracle": {
+          "host": "ora-dev-01.internal.example.com",
+          "port": 1521,
+          "service_name": "APPDB",
+          "secret_name": "db-portal/dev/oracle",
+          "db_port": 1521
+        },
+        "mssql": {
+          "host": "mssql-dev-01.internal.example.com",
+          "port": 1433,
+          "db_name": "appdb",
+          "secret_name": "db-portal/dev/mssql",
+          "db_port": 1433
+        },
+        "aurora-postgresql": {
+          "host": "apg-dev-01.cluster-xxxx.us-east-1.rds.amazonaws.com",
+          "port": 5432,
+          "db_name": "appdb",
+          "db_user": "dba_portal_svc",
+          "db_resource_id": "cluster-REPLACE",
+          "db_port": 5432
+        },
+        "aurora-mysql": {
+          "host": "amysql-dev-01.cluster-xxxx.us-east-1.rds.amazonaws.com",
+          "port": 3306,
+          "db_name": "dba_portal",
+          "db_user": "dba_portal_svc",
+          "db_resource_id": "cluster-REPLACE",
+          "db_port": 3306
+        },
+        "redshift": {
+          "host": "rs-dev-01.111111111111.us-east-1.redshift-serverless.amazonaws.com",
+          "port": 5439,
+          "db_name": "dev",
+          "workgroup": "rs-dev-01",
+          "db_port": 5439
+        }
+      }
+    },
+
+    "prod": {
+      "account": "222222222222",
+      "region": "us-east-1",
+      "vpc_id": "vpc-REPLACE",
+      "private_subnet_ids": ["subnet-REPLACE-a", "subnet-REPLACE-b"],
+      "availability_zones": ["us-east-1a", "us-east-1b"],
+
+      "entra_tenant_id": "REPLACE-TENANT-GUID",
+      "entra_audience": "api://db-portal",
+      "entra_issuer": "https://login.microsoftonline.com/REPLACE-TENANT-GUID/v2.0",
+
+      "allow_localhost_cors": false,
+      "audit_object_lock_years": 7,
+      "log_retention_days": 365,
+      "alarm_email": "dba-team@example.com",
+
+      "targets": {
+        "oracle": {
+          "host": "ora-prod-01.internal.example.com",
+          "port": 1521,
+          "service_name": "APPDB",
+          "secret_name": "db-portal/prod/oracle",
+          "db_port": 1521
+        },
+        "mssql": {
+          "host": "mssql-prod-01.internal.example.com",
+          "port": 1433,
+          "db_name": "appdb",
+          "secret_name": "db-portal/prod/mssql",
+          "db_port": 1433
+        },
+        "aurora-postgresql": {
+          "host": "apg-prod-01.cluster-xxxx.us-east-1.rds.amazonaws.com",
+          "port": 5432,
+          "db_name": "appdb",
+          "db_user": "dba_portal_svc",
+          "db_resource_id": "cluster-REPLACE",
+          "db_port": 5432
+        },
+        "aurora-mysql": {
+          "host": "amysql-prod-01.cluster-xxxx.us-east-1.rds.amazonaws.com",
+          "port": 3306,
+          "db_name": "dba_portal",
+          "db_user": "dba_portal_svc",
+          "db_resource_id": "cluster-REPLACE",
+          "db_port": 3306
+        },
+        "redshift": {
+          "host": "rs-prod-01.222222222222.us-east-1.redshift-serverless.amazonaws.com",
+          "port": 5439,
+          "db_name": "prod",
+          "workgroup": "rs-prod-01",
+          "db_port": 5439
+        }
+      }
+    }
+  }
+}

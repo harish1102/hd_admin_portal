@@ -1,0 +1,114 @@
+{
+  "PolicyName": "db-portal-boundary",
+  "Description": "Permissions boundary attached to every role CDK creates. Without this, the deploy role's iam:CreateRole + iam:AttachRolePolicy is a straight path to administrator: it could create a role more powerful than itself.",
+  "AppliedBy": "hand - at bootstrap, via --custom-permissions-boundary db-portal-boundary",
+  "PolicyDocument": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "MaximumPermittedScope",
+        "Effect": "Allow",
+        "Action": [
+          "logs:CreateLogGroup",
+          "logs:CreateLogStream",
+          "logs:PutLogEvents",
+          "xray:PutTraceSegments",
+          "xray:PutTelemetryRecords",
+          "xray:GetSamplingRules",
+          "xray:GetSamplingTargets",
+          "ec2:CreateNetworkInterface",
+          "ec2:DescribeNetworkInterfaces",
+          "ec2:DeleteNetworkInterface",
+          "ec2:AssignPrivateIpAddresses",
+          "ec2:UnassignPrivateIpAddresses",
+          "dynamodb:PutItem",
+          "dynamodb:GetItem",
+          "dynamodb:Query",
+          "dynamodb:UpdateItem",
+          "dynamodb:GetRecords",
+          "dynamodb:GetShardIterator",
+          "dynamodb:DescribeStream",
+          "dynamodb:ListStreams",
+          "s3:PutObject",
+          "sqs:SendMessage",
+          "sqs:ReceiveMessage",
+          "sqs:DeleteMessage",
+          "sqs:GetQueueAttributes",
+          "sns:Publish",
+          "states:StartExecution",
+          "lambda:InvokeFunction",
+          "secretsmanager:GetSecretValue",
+          "kms:Decrypt",
+          "kms:GenerateDataKey",
+          "rds-db:connect",
+          "redshift-serverless:GetCredentials",
+          "cloudwatch:PutMetricData"
+        ],
+        "Resource": "*"
+      },
+      {
+        "Sid": "NeverIam",
+        "Effect": "Deny",
+        "Action": ["iam:*", "organizations:*", "sso:*", "account:*"],
+        "Resource": "*"
+      },
+      {
+        "Sid": "NeverRewriteCode",
+        "Effect": "Deny",
+        "Action": [
+          "lambda:UpdateFunctionCode",
+          "lambda:UpdateFunctionConfiguration",
+          "lambda:AddPermission",
+          "lambda:CreateFunction"
+        ],
+        "Resource": "*"
+      },
+      {
+        "Sid": "NeverDestroyData",
+        "Effect": "Deny",
+        "Action": [
+          "dynamodb:DeleteTable",
+          "dynamodb:DeleteItem",
+          "s3:DeleteObject",
+          "s3:DeleteObjectVersion",
+          "s3:DeleteBucket",
+          "s3:BypassGovernanceRetention",
+          "s3:PutObjectRetention",
+          "s3:PutObjectLegalHold",
+          "kms:ScheduleKeyDeletion",
+          "kms:DisableKey",
+          "rds:DeleteDBCluster",
+          "rds:DeleteDBInstance",
+          "redshift-serverless:DeleteNamespace",
+          "redshift-serverless:DeleteWorkgroup"
+        ],
+        "Resource": "*"
+      },
+      {
+        "Sid": "NeverTamperWithAuditing",
+        "Effect": "Deny",
+        "Action": [
+          "cloudtrail:StopLogging",
+          "cloudtrail:DeleteTrail",
+          "cloudtrail:UpdateTrail",
+          "config:DeleteConfigRule",
+          "config:StopConfigurationRecorder",
+          "guardduty:DeleteDetector",
+          "guardduty:DisassociateFromMasterAccount"
+        ],
+        "Resource": "*"
+      },
+      {
+        "Sid": "NeverWriteCredentials",
+        "Effect": "Deny",
+        "Action": [
+          "secretsmanager:PutSecretValue",
+          "secretsmanager:UpdateSecret",
+          "secretsmanager:DeleteSecret",
+          "secretsmanager:RestoreSecret"
+        ],
+        "Resource": "*"
+      }
+    ]
+  }
+}

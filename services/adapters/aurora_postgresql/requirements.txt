@@ -1,0 +1,7 @@
+# Shared by every adapter.
+pydantic==2.9.2
+boto3>=1.35.0        # provided by the Lambda runtime, pinned for local tests
+
+# [binary] ships libpq, so no system package is required.
+psycopg[binary]==3.2.3
+

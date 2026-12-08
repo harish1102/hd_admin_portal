@@ -1,0 +1,74 @@
+{
+  "PolicyName": "DbPortalStateMachineRole",
+  "Description": "The request processor. Invokes six named functions and nothing else.",
+  "AppliedBy": "CDK - infra/stacks/orchestration_stack.py",
+  "PolicyDocument": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "InvokeSixNamedFunctions",
+        "Effect": "Allow",
+        "Action": "lambda:InvokeFunction",
+        "Resource": [
+          "arn:aws:lambda:<REGION>:<ACCOUNT_ID>:function:<APP>-<ENV>-adapter-oracle",
+          "arn:aws:lambda:<REGION>:<ACCOUNT_ID>:function:<APP>-<ENV>-adapter-mssql",
+          "arn:aws:lambda:<REGION>:<ACCOUNT_ID>:function:<APP>-<ENV>-adapter-aurora-postgresql",
+          "arn:aws:lambda:<REGION>:<ACCOUNT_ID>:function:<APP>-<ENV>-adapter-aurora-mysql",
+          "arn:aws:lambda:<REGION>:<ACCOUNT_ID>:function:<APP>-<ENV>-adapter-redshift",
+          "arn:aws:lambda:<REGION>:<ACCOUNT_ID>:function:DbPortal-<ENV>-AuditWriter"
+        ]
+      },
+      {
+        "Sid": "RecordResults",
+        "Effect": "Allow",
+        "Action": "dynamodb:UpdateItem",
+        "Resource": "arn:aws:dynamodb:<REGION>:<ACCOUNT_ID>:table/DbPortal-<ENV>-Requests"
+      },
+      {
+        "Sid": "NotifyOwners",
+        "Effect": "Allow",
+        "Action": "sns:Publish",
+        "Resource": "arn:aws:sns:<REGION>:<ACCOUNT_ID>:DbPortal-<ENV>-Notifications"
+      },
+      {
+        "Sid": "TracingRequiresWildcard",
+        "Effect": "Allow",
+        "Action": [
+          "xray:PutTraceSegments",
+          "xray:PutTelemetryRecords",
+          "xray:GetSamplingRules",
+          "xray:GetSamplingTargets"
+        ],
+        "Resource": "*"
+      },
+      {
+        "Sid": "LogDeliveryRequiresWildcard",
+        "Effect": "Allow",
+        "Action": [
+          "logs:CreateLogDelivery",
+          "logs:GetLogDelivery",
+          "logs:UpdateLogDelivery",
+          "logs:DeleteLogDelivery",
+          "logs:ListLogDeliveries",
+          "logs:PutResourcePolicy",
+          "logs:DescribeResourcePolicies",
+          "logs:DescribeLogGroups"
+        ],
+        "Resource": "*"
+      },
+      {
+        "Sid": "NeverInvokeAnythingElse",
+        "Effect": "Deny",
+        "Action": "lambda:InvokeFunction",
+        "NotResource": [
+          "arn:aws:lambda:<REGION>:<ACCOUNT_ID>:function:<APP>-<ENV>-adapter-*",
+          "arn:aws:lambda:<REGION>:<ACCOUNT_ID>:function:DbPortal-<ENV>-AuditWriter"
+        ]
+      }
+    ]
+  },
+  "Notes": [
+    "The two wildcard statements are AWS limitations: X-Ray and Step Functions log delivery provide no ARN to scope to.",
+    "include_execution_data is set to FALSE on the state machine. A password-reset payload transits it, and execution data would otherwise land in CloudWatch."
+  ]
+}

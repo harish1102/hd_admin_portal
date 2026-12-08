@@ -1,0 +1,33 @@
+# gitleaks runs as a pipeline gate and as a pre-commit hook.
+# This repository manages database credentials, so a leak here is a leaked
+# privileged account, not just an embarrassment.
+
+title = "db-account-portal"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "jdbc-or-dsn-with-password"
+description = "Connection string carrying an inline password"
+regex = '''(?i)(jdbc:|postgres(ql)?://|mysql://|oracle://|mssql://)[^\s"']*:[^\s"'@/]{4,}@'''
+tags = ["database", "credential"]
+
+[[rules]]
+id = "sql-identified-by-literal"
+description = "A real password in an IDENTIFIED BY / WITH PASSWORD clause"
+regex = '''(?i)(identified\s+by|with\s+password\s*=)\s*['"][^'"]{6,}['"]'''
+tags = ["database", "credential"]
+
+[allowlist]
+description = "Obvious dev placeholders only"
+regexes = [
+  '''DevOnly![0-9]{4}''',
+  '''\*\*\*redacted\*\*\*''',
+  '''<password>''',
+  '''example\.com''',
+]
+paths = [
+  '''spike/.*\.sql''',   # throwaway verification scripts, placeholders only
+  '''db/.*\.sql''',      # dev bootstrap placeholders, reviewed by DBAs
+]

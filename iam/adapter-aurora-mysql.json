@@ -1,0 +1,33 @@
+{
+  "PolicyName": "DbPortalAdapterAuroraMysql",
+  "Description": "Aurora MySQL 8.0 (Aurora v3). Uses IAM database authentication, so no password is stored.",
+  "AppliedBy": "CDK - infra/stacks/adapters_stack.py",
+  "PolicyDocument": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "ConnectAsServiceAccountOnly",
+        "Effect": "Allow",
+        "Action": "rds-db:connect",
+        "Resource": "arn:aws:rds-db:<REGION>:<ACCOUNT_ID>:dbuser:<AMYSQL_CLUSTER_RESOURCE_ID>/dba_portal_svc"
+      },
+      {
+        "Sid": "DenyConnectingAsAnyoneElse",
+        "Effect": "Deny",
+        "Action": "rds-db:connect",
+        "NotResource": "arn:aws:rds-db:<REGION>:<ACCOUNT_ID>:dbuser:<AMYSQL_CLUSTER_RESOURCE_ID>/dba_portal_svc"
+      },
+      {
+        "Sid": "NoSecretsNeeded",
+        "Effect": "Deny",
+        "Action": "secretsmanager:*",
+        "Resource": "*"
+      }
+    ]
+  },
+  "Notes": [
+    "Requires MySQL 8.0. ACCOUNT LOCK and CREATE ROLE do not exist in 5.7, so none of this works on Aurora MySQL v2.",
+    "IAM authentication over MySQL requires TLS, and the adapter verifies the server certificate against the RDS CA bundle at /opt/rds-ca-bundle.pem.",
+    "ACCOUNT LOCK blocks new connections only. Terminating existing sessions needs CONNECTION_ADMIN, which this account deliberately lacks, so the adapter reports the live session ids instead of pretending they are gone."
+  ]
+}

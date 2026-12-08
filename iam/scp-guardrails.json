@@ -1,0 +1,130 @@
+{
+  "PolicyName": "DbPortalGuardrails",
+  "Type": "SERVICE_CONTROL_POLICY",
+  "Description": "Applied at the OU containing the dev and prod accounts. These are the limits nothing in the account can escape, including an administrator and including the account root.",
+  "AppliedBy": "hand - AWS Organizations",
+  "PolicyDocument": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "ProtectTheAuditTrail",
+        "Effect": "Deny",
+        "Action": [
+          "cloudtrail:StopLogging",
+          "cloudtrail:DeleteTrail",
+          "cloudtrail:UpdateTrail",
+          "cloudtrail:PutEventSelectors",
+          "config:DeleteConfigRule",
+          "config:DeleteConfigurationRecorder",
+          "config:StopConfigurationRecorder",
+          "config:DeleteDeliveryChannel",
+          "guardduty:DeleteDetector",
+          "guardduty:DisassociateFromMasterAccount",
+          "guardduty:UpdateDetector"
+        ],
+        "Resource": "*"
+      },
+      {
+        "Sid": "ProtectObjectLock",
+        "Effect": "Deny",
+        "Action": [
+          "s3:BypassGovernanceRetention",
+          "s3:PutBucketObjectLockConfiguration",
+          "s3:PutObjectRetention",
+          "s3:PutObjectLegalHold"
+        ],
+        "Resource": [
+          "arn:aws:s3:::<APP>-dev-audit-archive",
+          "arn:aws:s3:::<APP>-dev-audit-archive/*",
+          "arn:aws:s3:::<APP>-prod-audit-archive",
+          "arn:aws:s3:::<APP>-prod-audit-archive/*"
+        ]
+      },
+      {
+        "Sid": "ProtectAuditTables",
+        "Effect": "Deny",
+        "Action": ["dynamodb:DeleteTable", "dynamodb:DeleteBackup"],
+        "Resource": [
+          "arn:aws:dynamodb:*:*:table/DbPortal-dev-Audit",
+          "arn:aws:dynamodb:*:*:table/DbPortal-prod-Audit"
+        ]
+      },
+      {
+        "Sid": "NoLongLivedCredentials",
+        "Effect": "Deny",
+        "Action": [
+          "iam:CreateUser",
+          "iam:CreateAccessKey",
+          "iam:CreateLoginProfile",
+          "iam:UpdateLoginProfile",
+          "iam:CreateServiceSpecificCredential"
+        ],
+        "Resource": "*"
+      },
+      {
+        "Sid": "RegionLock",
+        "Effect": "Deny",
+        "NotAction": [
+          "iam:*",
+          "organizations:*",
+          "sts:*",
+          "cloudfront:*",
+          "wafv2:*",
+          "route53:*",
+          "support:*",
+          "budgets:*",
+          "ce:*",
+          "health:*",
+          "account:*"
+        ],
+        "Resource": "*",
+        "Condition": {
+          "StringNotEquals": {
+            "aws:RequestedRegion": ["us-east-1"]
+          }
+        }
+      },
+      {
+        "Sid": "NoLeavingTheOrganization",
+        "Effect": "Deny",
+        "Action": [
+          "organizations:LeaveOrganization",
+          "account:CloseAccount",
+          "account:PutAlternateContact"
+        ],
+        "Resource": "*"
+      },
+      {
+        "Sid": "NoRootUser",
+        "Effect": "Deny",
+        "Action": "*",
+        "Resource": "*",
+        "Condition": {
+          "StringLike": { "aws:PrincipalArn": "arn:aws:iam::*:root" }
+        }
+      },
+      {
+        "Sid": "NoDeletingDatabases",
+        "Effect": "Deny",
+        "Action": [
+          "rds:DeleteDBCluster",
+          "rds:DeleteDBInstance",
+          "rds:ModifyDBCluster",
+          "redshift-serverless:DeleteNamespace",
+          "redshift-serverless:DeleteWorkgroup"
+        ],
+        "Resource": "*",
+        "Condition": {
+          "StringNotLike": {
+            "aws:PrincipalArn": "arn:aws:iam::*:role/PS-PortalBreakGlass*"
+          }
+        }
+      }
+    ]
+  },
+  "Notes": [
+    "The region lock names only us-east-1. CloudFront WAF must live in us-east-1, and since that is also the primary region there is no second region to allow - a simplification over a eu-west-2 deployment, which needed both.",
+    "The RegionLock statement uses NotAction for global services, which have no regional endpoint and would otherwise be blocked outright.",
+    "NoDeletingDatabases exempts the break-glass role, so a genuine emergency is still possible - under PIM activation and with cross-team approval."
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "PolicyName": "DbPortalAdapterOracle",
+  "Description": "Oracle 19c on EC2. No IAM database authentication exists for Oracle, so credentials come from Secrets Manager.",
+  "AppliedBy": "CDK - infra/stacks/adapters_stack.py",
+  "PolicyDocument": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "ReadOwnSecretOnly",
+        "Effect": "Allow",
+        "Action": ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"],
+        "Resource": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:<APP>/<ENV>/oracle-??????"
+      },
+      {
+        "Sid": "DecryptThatSecret",
+        "Effect": "Allow",
+        "Action": "kms:Decrypt",
+        "Resource": "arn:aws:kms:<REGION>:<ACCOUNT_ID>:key/<SECRETS_KMS_KEY_ID>",
+        "Condition": {
+          "StringEquals": {
+            "kms:ViaService": "secretsmanager.<REGION>.amazonaws.com"
+          }
+        }
+      },
+      {
+        "Sid": "DenyEveryOtherSecret",
+        "Effect": "Deny",
+        "Action": "secretsmanager:GetSecretValue",
+        "NotResource": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:<APP>/<ENV>/oracle-??????"
+      }
+    ]
+  },
+  "Notes": [
+    "The -?????? suffix matters. Secrets Manager appends six random characters; a bare name matches nothing and fails silently, while a trailing * matches more secrets than intended.",
+    "The explicit Deny with NotResource is what makes the separation testable: iam simulate-principal-policy for the mssql secret must return explicitDeny."
+  ]
+}

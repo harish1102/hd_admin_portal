@@ -1,0 +1,229 @@
+{
+  "Description": "Resource-based policies. Not IAM roles, but required for the project to function - and the AWS:SourceArn conditions are what stop any other API or rule in the account invoking these functions.",
+  "AppliedBy": "CDK, except the secret policies which are applied by hand alongside the secret",
+
+  "LambdaApiHandlerInvokePermission": {
+    "Target": "arn:aws:lambda:<REGION>:<ACCOUNT_ID>:function:DbPortal-<ENV>-ApiHandler",
+    "Policy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "OnlyThisApiMayInvoke",
+          "Effect": "Allow",
+          "Principal": { "Service": "apigateway.amazonaws.com" },
+          "Action": "lambda:InvokeFunction",
+          "Resource": "arn:aws:lambda:<REGION>:<ACCOUNT_ID>:function:DbPortal-<ENV>-ApiHandler",
+          "Condition": {
+            "ArnLike": {
+              "AWS:SourceArn": "arn:aws:execute-api:<REGION>:<ACCOUNT_ID>:<API_ID>/*/*/requests"
+            }
+          }
+        }
+      ]
+    }
+  },
+
+  "LambdaTtlExpiryInvokePermission": {
+    "Target": "arn:aws:lambda:<REGION>:<ACCOUNT_ID>:function:DbPortal-<ENV>-TtlExpiry",
+    "Policy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "OnlyThisRuleMayInvoke",
+          "Effect": "Allow",
+          "Principal": { "Service": "events.amazonaws.com" },
+          "Action": "lambda:InvokeFunction",
+          "Resource": "arn:aws:lambda:<REGION>:<ACCOUNT_ID>:function:DbPortal-<ENV>-TtlExpiry",
+          "Condition": {
+            "ArnEquals": {
+              "AWS:SourceArn": "arn:aws:events:<REGION>:<ACCOUNT_ID>:rule/DbPortal-<ENV>-TtlSchedule"
+            }
+          }
+        }
+      ]
+    }
+  },
+
+  "WebBucketPolicy": {
+    "Target": "arn:aws:s3:::<APP>-<ENV>-web",
+    "Policy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "OnlyThisDistributionMayRead",
+          "Effect": "Allow",
+          "Principal": { "Service": "cloudfront.amazonaws.com" },
+          "Action": "s3:GetObject",
+          "Resource": "arn:aws:s3:::<APP>-<ENV>-web/*",
+          "Condition": {
+            "StringEquals": {
+              "AWS:SourceArn": "arn:aws:cloudfront::<ACCOUNT_ID>:distribution/<DISTRIBUTION_ID>"
+            }
+          }
+        },
+        {
+          "Sid": "TlsOnly",
+          "Effect": "Deny",
+          "Principal": "*",
+          "Action": "s3:*",
+          "Resource": [
+            "arn:aws:s3:::<APP>-<ENV>-web",
+            "arn:aws:s3:::<APP>-<ENV>-web/*"
+          ],
+          "Condition": { "Bool": { "aws:SecureTransport": "false" } }
+        }
+      ]
+    }
+  },
+
+  "AuditBucketPolicy": {
+    "Target": "arn:aws:s3:::<APP>-<ENV>-audit-archive",
+    "Policy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "OnlyTheExporterMayWrite",
+          "Effect": "Allow",
+          "Principal": {
+            "AWS": "arn:aws:iam::<ACCOUNT_ID>:role/DbPortal-<ENV>-AuditExporterRole"
+          },
+          "Action": "s3:PutObject",
+          "Resource": "arn:aws:s3:::<APP>-<ENV>-audit-archive/audit/*"
+        },
+        {
+          "Sid": "NobodyDeletesAnything",
+          "Effect": "Deny",
+          "Principal": "*",
+          "Action": [
+            "s3:DeleteObject",
+            "s3:DeleteObjectVersion",
+            "s3:PutObjectRetention",
+            "s3:PutObjectLegalHold",
+            "s3:BypassGovernanceRetention",
+            "s3:PutBucketObjectLockConfiguration",
+            "s3:PutBucketVersioning",
+            "s3:DeleteBucket"
+          ],
+          "Resource": [
+            "arn:aws:s3:::<APP>-<ENV>-audit-archive",
+            "arn:aws:s3:::<APP>-<ENV>-audit-archive/*"
+          ]
+        },
+        {
+          "Sid": "TlsOnly",
+          "Effect": "Deny",
+          "Principal": "*",
+          "Action": "s3:*",
+          "Resource": [
+            "arn:aws:s3:::<APP>-<ENV>-audit-archive",
+            "arn:aws:s3:::<APP>-<ENV>-audit-archive/*"
+          ],
+          "Condition": { "Bool": { "aws:SecureTransport": "false" } }
+        }
+      ]
+    }
+  },
+
+  "OracleSecretPolicy": {
+    "Target": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:<APP>/<ENV>/oracle-??????",
+    "Policy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "OnlyTheOracleAdapterAndRotation",
+          "Effect": "Allow",
+          "Principal": {
+            "AWS": [
+              "arn:aws:iam::<ACCOUNT_ID>:role/DbPortal-<ENV>-AdapterOracleRole",
+              "arn:aws:iam::<ACCOUNT_ID>:role/DbPortal-<ENV>-SecretRotationRole"
+            ]
+          },
+          "Action": ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"],
+          "Resource": "*"
+        },
+        {
+          "Sid": "DenyEveryoneElse",
+          "Effect": "Deny",
+          "Principal": "*",
+          "Action": "secretsmanager:GetSecretValue",
+          "Resource": "*",
+          "Condition": {
+            "StringNotEquals": {
+              "aws:PrincipalArn": [
+                "arn:aws:iam::<ACCOUNT_ID>:role/DbPortal-<ENV>-AdapterOracleRole",
+                "arn:aws:iam::<ACCOUNT_ID>:role/DbPortal-<ENV>-SecretRotationRole"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+
+  "MssqlSecretPolicy": {
+    "Target": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:<APP>/<ENV>/mssql-??????",
+    "Policy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "OnlyTheMssqlAdapterAndRotation",
+          "Effect": "Allow",
+          "Principal": {
+            "AWS": [
+              "arn:aws:iam::<ACCOUNT_ID>:role/DbPortal-<ENV>-AdapterMssqlRole",
+              "arn:aws:iam::<ACCOUNT_ID>:role/DbPortal-<ENV>-SecretRotationRole"
+            ]
+          },
+          "Action": ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"],
+          "Resource": "*"
+        },
+        {
+          "Sid": "DenyEveryoneElse",
+          "Effect": "Deny",
+          "Principal": "*",
+          "Action": "secretsmanager:GetSecretValue",
+          "Resource": "*",
+          "Condition": {
+            "StringNotEquals": {
+              "aws:PrincipalArn": [
+                "arn:aws:iam::<ACCOUNT_ID>:role/DbPortal-<ENV>-AdapterMssqlRole",
+                "arn:aws:iam::<ACCOUNT_ID>:role/DbPortal-<ENV>-SecretRotationRole"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+
+  "QueueKmsKeyPolicy": {
+    "Target": "arn:aws:kms:<REGION>:<ACCOUNT_ID>:key/<QUEUE_KMS_KEY_ID>",
+    "Policy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "AccountRootAdministers",
+          "Effect": "Allow",
+          "Principal": { "AWS": "arn:aws:iam::<ACCOUNT_ID>:root" },
+          "Action": "kms:*",
+          "Resource": "*"
+        },
+        {
+          "Sid": "ProducerAndConsumerOnly",
+          "Effect": "Allow",
+          "Principal": {
+            "AWS": [
+              "arn:aws:iam::<ACCOUNT_ID>:role/DbPortal-<ENV>-ApiHandlerRole",
+              "arn:aws:iam::<ACCOUNT_ID>:role/DbPortal-<ENV>-QueueStarterRole"
+            ]
+          },
+          "Action": ["kms:GenerateDataKey", "kms:Decrypt", "kms:DescribeKey"],
+          "Resource": "*",
+          "Condition": {
+            "StringEquals": { "kms:ViaService": "sqs.<REGION>.amazonaws.com" }
+          }
+        }
+      ]
+    }
+  }
+}
